@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reflected XSS</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header></header>
+<main>
+  <h1>1. Reflected XSS</h1>
+  <p class="mode"></p>
+  <p>検索ワードが URL の <code>?q=</code> に入り、「〇〇 の検索結果」としてページに表示されます。</p>
+
+  <div class="panel">
+    <form method="get">
+      <input type="text" name="q" placeholder="検索ワード">
+      <input type="hidden" name="safe" id="safeField">
+      <button>検索</button>
+    </form>
+    <div class="output" id="out"></div>
+  </div>
+
+  <div class="panel">
+    <h3>試してみるペイロード</h3>
+    <pre>&lt;b&gt;太字になる？&lt;/b&gt;
+&lt;img src=x onerror="alert('XSS!')"&gt;
+&lt;svg onload=alert(document.domain)&gt;</pre>
+    <p><small>※ <code>&lt;script&gt;</code> タグは innerHTML 経由では実行されません。だから <code>onerror</code> などのイベント属性を使います。</small></p>
+    <details>
+      <summary>脆弱なコード / 安全なコード</summary>
+<pre>// 脆弱
+out.innerHTML = q + " の検索結果";
+
+// 安全
+out.textContent = q + " の検索結果";</pre>
+    </details>
+  </div>
+</main>
+<script src="common.js"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const q = params.get("q");
+  const out = document.getElementById("out");
+  const safeField = document.getElementById("safeField");
+  if (SAFE) safeField.value = "1"; else safeField.remove();
+  document.querySelector("input[name=q]").value = q ?? "";
+
+  if (q) {
+    if (SAFE) {
+      out.textContent = q + " の検索結果: 0 件";
+    } else {
+      // ❌ 脆弱: ユーザー入力をそのまま HTML として挿入
+      out.innerHTML = q + " の検索結果: 0 件";
+    }
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>XSS 対策まとめ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header></header>
+<main>
+  <h1>🛡 XSS 対策まとめ</h1>
+  <p>XSS 対策は「1 つで完璧」ではなく、<strong>何層にも重ねる (多層防御)</strong> のが基本です。
+     根本対策 (出力を正しく扱う) が漏れたときに、CSP などの緩和策が被害を食い止めます。</p>
+
+  <div class="panel">
+    <h2>対策の全体像</h2>
+    <table>
+      <thead><tr><th>層</th><th>対策</th><th>防げるもの</th><th>デモ</th></tr></thead>
+      <tbody>
+        <tr><td>根本</td><td>出力時のエスケープ / <code>textContent</code></td><td>HTML として解釈されるのを防ぐ</td><td>1〜5 の安全モード</td></tr>
+        <tr><td>根本</td><td>URL スキームの許可リスト (http/https のみ)</td><td><code>javascript:</code> リンク</td><td>4 の安全モード</td></tr>
+        <tr><td>根本</td><td>HTML サニタイザ (DOMPurify / Sanitizer API)</td><td>HTML を許可したいときの危険タグ・属性</td><td><a href="sanitize.html">B</a></td></tr>
+        <tr><td>緩和</td><td>Content-Security-Policy</td><td>注入されても<strong>実行させない</strong></td><td><a href="csp.html">A</a></td></tr>
+        <tr><td>緩和</td><td>Trusted Types</td><td><code>innerHTML</code> 等の危険な API に生文字列を渡すこと自体を禁止</td><td><a href="trusted-types.html">C</a></td></tr>
+        <tr><td>被害軽減</td><td>Cookie の <code>HttpOnly</code> / <code>Secure</code> / <code>SameSite</code></td><td>XSS されてもセッション Cookie を盗ませない</td><td>下記 (サーバー必須)</td></tr>
+        <tr><td>設計</td><td>自動エスケープするフレームワーク (React, Vue, テンプレートエンジン)</td><td>うっかりミスを減らす</td><td>下記</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <h2>1. 出力時のエスケープ (いちばん大事)</h2>
+    <p>「入力時にチェック」ではなく、<strong>出力する場所 (文脈) に合わせて</strong>エスケープするのが原則です。</p>
+<pre>// テキストとして出すなら textContent (エスケープ不要)
+el.textContent = userInput;
+
+// 属性は DOM API で
+input.value = userInput;
+img.setAttribute("alt", userInput);
+
+// どうしても文字列で HTML を組むなら必ずエスケープ
+el.innerHTML = `&lt;b&gt;${escapeHTML(userInput)}&lt;/b&gt;`;
+
+// URL は スキームを確認
+const u = new URL(userInput, location.href);
+if (!["http:", "https:"].includes(u.protocol)) throw new Error("NG");</pre>
+    <p><small>文脈ごとに必要なエスケープが違う点に注意: HTML 本文 / 属性値 / URL / JavaScript 文字列 / CSS。
+       <code>&lt;script&gt;</code> の中にユーザー入力を埋め込むのは避け、<code>JSON</code> を <code>data-*</code> 属性などで渡すのが安全です。</small></p>
+  </div>
+
+  <div class="panel">
+    <h2>2. Content-Security-Policy (CSP)</h2>
+    <p>ブラウザに「このページで実行してよいスクリプトはこれだけ」と宣言します。インラインスクリプトや
+       <code>onerror=</code> のようなイベント属性、<code>javascript:</code> URL がブロックされます。</p>
+    <p>本番では <strong>HTTP レスポンスヘッダー</strong>で送るのが推奨です (<code>&lt;meta&gt;</code> では
+       <code>frame-ancestors</code> や <code>report-to</code> が使えないため)。</p>
+<pre># 推奨: nonce + strict-dynamic (毎リクエストでランダムな nonce を生成)
+Content-Security-Policy:
+  script-src 'nonce-R4nd0m' 'strict-dynamic';
+  object-src 'none';
+  base-uri 'none';
+  frame-ancestors 'none';
+  require-trusted-types-for 'script';
+
+&lt;script nonce="R4nd0m" src="/app.js"&gt;&lt;/script&gt;   ← 実行される
+&lt;img src=x onerror=alert(1)&gt;                    ← ブロック</pre>
+<pre>// Express の例 (helmet)
+import helmet from "helmet";
+app.use(helmet.contentSecurityPolicy({
+  directives: {
+    scriptSrc: [(req, res) => `'nonce-${res.locals.nonce}'`, "'strict-dynamic'"],
+    objectSrc: ["'none'"],
+    baseUri: ["'none'"],
+  },
+}));
+
+# nginx の例 (ドメイン許可リスト型。nonce を使えない静的サイト向け)
+add_header Content-Security-Policy "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'" always;</pre>
+    <p><small>導入時はまず <code>Content-Security-Policy-Report-Only</code> で違反を収集し、既存機能が壊れないか確認してから本番適用するのが定石です。
+       <code>'unsafe-inline'</code> や <code>'unsafe-eval'</code> を足すと効果がほぼなくなるので避けましょう。</small></p>
+  </div>
+
+  <div class="panel">
+    <h2>3. HTML サニタイザ</h2>
+    <p>「ユーザーに太字やリンクは許可したい」というとき、エスケープだと全部文字になってしまいます。
+       そこで<strong>安全なタグ・属性だけを残す</strong>サニタイザを使います。自前の正規表現でやるのは突破されやすいので NG。</p>
+<pre>el.innerHTML = DOMPurify.sanitize(userHtml);   // ライブラリ
+el.setHTML(userHtml);                           // ブラウザ標準 Sanitizer API (対応ブラウザのみ)</pre>
+  </div>
+
+  <div class="panel">
+    <h2>4. Trusted Types</h2>
+    <p>CSP の <code>require-trusted-types-for 'script'</code> を指定すると、<code>innerHTML</code> などに
+       <strong>ただの文字列を渡すとエラー</strong>になります。必ず「ポリシー」を通した値しか受け付けないので、
+       危険な代入箇所をコードベースから一掃できます。</p>
+  </div>
+
+  <div class="panel">
+    <h2>5. Cookie 属性 (被害を小さくする)</h2>
+<pre>Set-Cookie: session_id=abc123; HttpOnly; Secure; SameSite=Lax; Path=/</pre>
+    <ul>
+      <li><code>HttpOnly</code>: JavaScript の <code>document.cookie</code> から読めない → <a href="cookie.html">5</a> の窃取が不可能に</li>
+      <li><code>Secure</code>: HTTPS のときだけ送信</li>
+      <li><code>SameSite</code>: 他サイトからのリクエストに Cookie を付けない (CSRF 対策にもなる)</li>
+    </ul>
+    <p><small>※ HttpOnly はサーバーの <code>Set-Cookie</code> ヘッダーでしか設定できないため、Live Server の静的デモでは再現していません。
+       また HttpOnly でも「XSS で被害者のブラウザから勝手に操作する」ことは防げない点に注意。</small></p>
+  </div>
+
+  <div class="panel">
+    <h2>6. その他</h2>
+    <ul>
+      <li><b>フレームワークの自動エスケープを使う</b>: React の <code>{value}</code> は自動エスケープ。
+        ただし <code>dangerouslySetInnerHTML</code>、Vue の <code>v-html</code>、<code>href={userUrl}</code> は危険なまま。</li>
+      <li><b>入力値の検証</b>: 「数字のはずの欄は数字だけ」など。補助的な対策で、これだけに頼らない。</li>
+      <li><b><code>X-Content-Type-Options: nosniff</code></b>: アップロードファイルが HTML/JS として解釈されるのを防ぐ。</li>
+      <li><b>危険な API を避ける</b>: <code>eval</code>, <code>new Function</code>, <code>setTimeout("文字列")</code>, <code>document.write</code>。</li>
+      <li><b>静的解析 / Lint</b>: ESLint の <code>no-unsanitized</code> プラグインなどで危険な代入を検出。</li>
+    </ul>
+  </div>
+</main>
+<script src="common.js"></script>
+</body>
+</html>

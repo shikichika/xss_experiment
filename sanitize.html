@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sanitizer Demo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header></header>
+<main>
+  <h1>B. HTML サニタイザ</h1>
+  <p>「太字やリンクは使わせたい、でもスクリプトはダメ」というケース。エスケープすると <code>&lt;b&gt;</code> も文字になってしまうので、
+     <strong>安全なタグ・属性だけを残して危険なものを取り除く</strong>サニタイザを使います。</p>
+
+  <div class="panel">
+    <textarea id="src"></textarea>
+    <p>
+      <button type="button" class="secondary" data-payload="&lt;b&gt;太字&lt;/b&gt;と&lt;a href=&quot;https://example.com&quot;&gt;リンク&lt;/a&gt;&lt;img src=x onerror=&quot;alert('XSS')&quot;&gt;">onerror 混じり</button>
+      <button type="button" class="secondary" data-payload="&lt;a href=&quot;javascript:alert(1)&quot;&gt;javascript: リンク&lt;/a&gt;">javascript:</button>
+      <button type="button" class="secondary" data-payload="&lt;svg&gt;&lt;g onload=alert(1)&gt;&lt;/g&gt;&lt;/svg&gt;&lt;math&gt;&lt;mi&gt;&lt;/mi&gt;&lt;/math&gt;&lt;p&gt;段落&lt;/p&gt;">SVG / MathML</button>
+      <button type="button" class="secondary" data-payload="&lt;scr&lt;script&gt;ipt&gt;alert(1)&lt;/scr&lt;/script&gt;ipt&gt;&lt;img src=x oNeRrOr=alert(1)&gt;">正規表現殺し</button>
+    </p>
+    <button id="run">比較する</button>
+  </div>
+
+  <div class="panel">
+    <h3>① 対策なし (innerHTML) <small style="color:var(--accent)">← 実行される</small></h3>
+    <div class="output" id="raw"></div>
+
+    <h3>② 自前の正規表現で &lt;script&gt; を削除 <small style="color:var(--accent)">← よくある失敗例</small></h3>
+    <div class="output" id="naive"></div>
+    <pre>s.replace(/&lt;script.*?&gt;.*?&lt;\/script&gt;/gi, "")   // onerror や javascript: は素通り</pre>
+
+    <h3>③ エスケープ <small style="color:var(--safe)">← 安全だが HTML も全部文字になる</small></h3>
+    <div class="output" id="escaped"></div>
+
+    <h3>④ DOMPurify <small style="color:var(--safe)">← 安全なタグだけ残る</small></h3>
+    <div class="output" id="purified"></div>
+    <p><small>サニタイズ後の HTML: <code id="purifiedHtml"></code></small></p>
+
+    <h3>⑤ ブラウザ標準 Sanitizer API (<code>setHTML</code>)</h3>
+    <div class="output" id="native"></div>
+  </div>
+
+  <div class="panel">
+    <h3>コード</h3>
+<pre>&lt;script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.4/purify.min.js"
+        integrity="sha384-..." crossorigin="anonymous"&gt;&lt;/script&gt;
+
+el.innerHTML = DOMPurify.sanitize(userHtml);
+
+// 許可するタグを絞るとさらに安全
+DOMPurify.sanitize(userHtml, { ALLOWED_TAGS: ["b", "i", "a", "p"], ALLOWED_ATTR: ["href"] });
+
+// ブラウザ標準 (対応ブラウザのみ)
+el.setHTML(userHtml);</pre>
+    <p><small>ポイント: サニタイズは<strong>出力する直前</strong>に行う。サニタイズ後の文字列を再加工 (置換・連結) すると無意味になることがあります。
+       DOMPurify は CDN から読み込むのでネット接続が必要です。</small></p>
+  </div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.4/purify.min.js"
+        integrity="sha384-eEu5CTj3qGvu9PdJuS+YlkNi7d2XxQROAFYOr59zgObtlcux1ae1Il3u7jvdCSWu"
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="common.js"></script>
+<script src="sanitize.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DOM-based XSS</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header></header>
+<main>
+  <h1>2. DOM-based XSS</h1>
+  <p class="mode"></p>
+  <p>URL の <code>#</code> 以降 (フラグメント) を「ようこそ、〇〇さん」として表示します。
+     フラグメントは<strong>サーバーに送信されない</strong>ので、サーバー側のログやフィルタでは検出できないのが特徴です。</p>
+
+  <div class="panel">
+    <h2 id="welcome"></h2>
+    <p>名前を変更: <a href="#太郎">#太郎</a> / <a href="#花子">#花子</a></p>
+  </div>
+
+  <div class="panel">
+    <h3>試してみる</h3>
+    <p>アドレスバーの末尾を書き換えてみてください:</p>
+    <pre>#&lt;img src=x onerror=alert('DOM XSS')&gt;
+#&lt;iframe src="javascript:alert(1)"&gt;</pre>
+    <p>または直接: <a id="demoLink" href="#">ペイロード付きリンクを開く</a></p>
+    <details>
+      <summary>脆弱なコード / 安全なコード</summary>
+<pre>// 脆弱
+welcome.innerHTML = "ようこそ、" + decodeURIComponent(location.hash.slice(1)) + " さん";
+
+// 安全
+welcome.textContent = "ようこそ、" + decodeURIComponent(location.hash.slice(1)) + " さん";</pre>
+    </details>
+  </div>
+</main>
+<script src="common.js"></script>
+<script>
+  const welcome = document.getElementById("welcome");
+  function render() {
+    const name = decodeURIComponent(location.hash.slice(1)) || "ゲスト";
+    if (SAFE) {
+      welcome.textContent = "ようこそ、" + name + " さん";
+    } else {
+      // ❌ 脆弱: フラグメントをそのまま HTML に
+      welcome.innerHTML = "ようこそ、" + name + " さん";
+    }
+  }
+  window.addEventListener("hashchange", render);
+  render();
+
+  document.getElementById("demoLink").href =
+    "#" + encodeURIComponent("<img src=x onerror=alert('DOM XSS')>");
+</script>
+</body>
+</html>

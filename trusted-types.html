@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    ★ 対策: innerHTML などの「危険な代入先 (sink)」に生の文字列を渡すことを禁止する。
+       許可するポリシー名は "escape" だけ。
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="require-trusted-types-for 'script'; trusted-types escape; script-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>Trusted Types Demo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header></header>
+<main>
+  <h1>C. Trusted Types</h1>
+  <p id="support"></p>
+  <p>CSP で <code>require-trusted-types-for 'script'</code> を有効にすると、<code>innerHTML</code>・<code>outerHTML</code>・
+     <code>document.write</code>・<code>eval</code>・<code>script.src</code> などに<strong>ただの文字列を渡すと TypeError</strong> になります。
+     「うっかり innerHTML に入れちゃった」をブラウザが強制的に止めてくれる仕組みです。</p>
+
+  <div class="panel">
+    <input type="text" id="input" value="&lt;img src=x onerror=alert('XSS')&gt;&lt;b&gt;太字&lt;/b&gt;">
+
+    <h3>① <code>el.innerHTML = 文字列</code> <small style="color:var(--accent)">(脆弱なコード)</small></h3>
+    <button id="btnRaw">実行</button>
+    <div class="output" id="outRaw"></div>
+
+    <h3>② ポリシー経由 <code>el.innerHTML = policy.createHTML(文字列)</code></h3>
+    <button id="btnPolicy">実行</button>
+    <div class="output" id="outPolicy"></div>
+
+    <h3>③ <code>el.textContent = 文字列</code> <small style="color:var(--safe)">(そもそも安全な API は制限されない)</small></h3>
+    <button id="btnText">実行</button>
+    <div class="output" id="outText"></div>
+  </div>
+
+  <div class="panel">
+    <h3>コード</h3>
+<pre>// CSP: require-trusted-types-for 'script'; trusted-types escape
+
+el.innerHTML = userInput;            // ❌ TypeError: This document requires 'TrustedHTML' assignment.
+
+const policy = trustedTypes.createPolicy("escape", {
+  createHTML: (s) =&gt; escapeHTML(s),  // または DOMPurify.sanitize(s)
+});
+el.innerHTML = policy.createHTML(userInput);   // ✅ ポリシーを通した値だけ OK</pre>
+    <p><small>メリット: 危険な処理が「ポリシーの中」だけに集まるので、レビュー・監査すべき場所がはっきりする。
+       既存サイトへの導入は <code>Content-Security-Policy-Report-Only</code> で違反箇所を洗い出すところから始めるのが一般的です。</small></p>
+  </div>
+</main>
+<script src="common.js"></script>
+<script src="tt.js"></script>
+</body>
+</html>

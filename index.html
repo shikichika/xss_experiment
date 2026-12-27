@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>XSS Lab</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header></header>
+<main>
+  <h1>XSS 体験ラボ</h1>
+  <p class="warn">
+    ⚠️ このサイトは<strong>わざと脆弱</strong>に作った学習用デモです。ローカル (Live Server) でのみ動かしてください。
+    ここで覚えた手法を、許可のない他人のサイトに試すのは違法です。
+  </p>
+
+  <p>各ページには「脆弱モード」と「安全モード」があり、同じ入力で結果がどう変わるかを比較できます。</p>
+
+  <div class="cards">
+    <a href="reflected.html"><b>1. Reflected XSS</b><br><small>URL パラメータがそのまま innerHTML に入る</small></a>
+    <a href="dom.html"><b>2. DOM-based XSS</b><br><small>location.hash を使った DOM 書き換え</small></a>
+    <a href="stored.html"><b>3. Stored XSS</b><br><small>掲示板 (localStorage 保存) に仕込まれるスクリプト</small></a>
+    <a href="attribute.html"><b>4. 属性 / URL インジェクション</b><br><small>href や属性値からの脱出</small></a>
+    <a href="cookie.html"><b>5. Cookie 窃取デモ</b><br><small>XSS で何ができるのかを体感</small></a>
+  </div>
+
+  <h2>🛡 対策編</h2>
+  <div class="cards">
+    <a href="defense.html"><b>対策まとめ</b><br><small>多層防御の全体像・サーバー設定例</small></a>
+    <a href="csp.html"><b>A. Content-Security-Policy</b><br><small>脆弱なコードのままでもスクリプトを実行させない</small></a>
+    <a href="sanitize.html"><b>B. HTML サニタイザ</b><br><small>DOMPurify / Sanitizer API と、自前正規表現の失敗例</small></a>
+    <a href="trusted-types.html"><b>C. Trusted Types</b><br><small>innerHTML への生文字列代入をブラウザが禁止</small></a>
+  </div>
+
+  <div class="panel">
+    <h3>起動方法</h3>
+    <p>VS Code でこのフォルダを開き、<code>index.html</code> を開いた状態で右下の <b>Go Live</b> をクリック。</p>
+    <h3>基本の対策まとめ</h3>
+    <ul>
+      <li>HTML に入れるなら <code>textContent</code> を使う / エスケープする</li>
+      <li><code>innerHTML</code>・<code>document.write</code>・<code>eval</code> にユーザー入力を渡さない</li>
+      <li>URL は <code>http:</code> / <code>https:</code> のみ許可する (<code>javascript:</code> を弾く)</li>
+      <li>Cookie には <code>HttpOnly</code> を付ける</li>
+      <li>Content-Security-Policy (CSP) でインラインスクリプトを禁止する</li>
+    </ul>
+  </div>
+</main>
+<script src="common.js"></script>
+</body>
+</html>

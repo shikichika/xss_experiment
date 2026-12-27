@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stored XSS</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header></header>
+<main>
+  <h1>3. Stored XSS</h1>
+  <p class="mode"></p>
+  <p>コメントが保存され (このデモでは <code>localStorage</code>、本来はサーバーの DB)、
+     <strong>ページを開いた全員</strong>に表示されます。一度仕込まれると、閲覧するたびにスクリプトが実行されるのが怖いところ。</p>
+
+  <div class="panel">
+    <input type="text" id="name" placeholder="名前" value="名無し">
+    <textarea id="body" placeholder="コメント"></textarea>
+    <button id="post">投稿</button>
+    <button id="clear" class="secondary">全削除</button>
+    <div id="list" style="margin-top:16px"></div>
+  </div>
+
+  <div class="panel">
+    <h3>試してみるペイロード</h3>
+    <pre>&lt;img src=x onerror="alert('ページを開くたびに実行される')"&gt;
+&lt;a href="#" onmouseover="document.body.style.background='crimson'"&gt;マウスを乗せてね&lt;/a&gt;
+&lt;h1 style="color:red"&gt;サイトは乗っ取られました&lt;/h1&gt;</pre>
+    <p><small>投稿後にリロードしても毎回発火することを確認してみてください。安全モードに切り替えると同じデータがただの文字列として表示されます。</small></p>
+    <details>
+      <summary>脆弱なコード / 安全なコード</summary>
+<pre>// 脆弱
+list.innerHTML += `&lt;div&gt;&lt;b&gt;${c.name}&lt;/b&gt;: ${c.body}&lt;/div&gt;`;
+
+// 安全 (エスケープしてから埋め込む)
+list.innerHTML += `&lt;div&gt;&lt;b&gt;${escapeHTML(c.name)}&lt;/b&gt;: ${escapeHTML(c.body)}&lt;/div&gt;`;</pre>
+    </details>
+  </div>
+</main>
+<script src="common.js"></script>
+<script>
+  const KEY = "xsslab_comments";
+  const list = document.getElementById("list");
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; }
+  }
+  function save(arr) { localStorage.setItem(KEY, JSON.stringify(arr)); }
+
+  function render() {
+    const comments = load();
+    if (!comments.length) { list.innerHTML = "<small>まだコメントはありません</small>"; return; }
+    list.innerHTML = comments.map(c => {
+      const name = SAFE ? escapeHTML(c.name) : c.name;   // ❌ 脆弱モードは無加工
+      const body = SAFE ? escapeHTML(c.body) : c.body;
+      return `<div class="comment"><b>${name}</b>: ${body}</div>`;
+    }).join("");
+  }
+
+  document.getElementById("post").onclick = () => {
+    const name = document.getElementById("name").value || "名無し";
+    const body = document.getElementById("body").value;
+    if (!body) return;
+    save([...load(), { name, body }]);
+    document.getElementById("body").value = "";
+    render();
+  };
+  document.getElementById("clear").onclick = () => { save([]); render(); };
+
+  render();
+</script>
+</body>
+</html>

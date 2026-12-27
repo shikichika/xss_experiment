@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    ★ この 1 行が対策。外部ファイル (同一オリジン) のスクリプトだけ実行を許可する。
+       インラインスクリプト・onerror 等のイベント属性・javascript: URL はすべてブロックされる。
+       ※ 本番では meta ではなく HTTP レスポンスヘッダーで送るのが推奨。
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' ws: wss:">
+  <title>CSP Demo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header></header>
+<main>
+  <h1>A. Content-Security-Policy</h1>
+  <p>このページのコードは <a href="reflected.html">1. Reflected</a> と<strong>まったく同じ脆弱なコード</strong>
+     (<code>innerHTML</code> にそのまま代入) です。違いは <code>&lt;head&gt;</code> に CSP が 1 行あることだけ。</p>
+
+  <div class="panel">
+    <pre>&lt;meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'"&gt;</pre>
+  </div>
+
+  <div class="panel">
+    <h3>脆弱なまま入力してみる</h3>
+    <form method="get">
+      <input type="text" name="q" placeholder="ペイロードを入力">
+      <button>送信</button>
+    </form>
+    <div class="output" id="out"></div>
+    <p><button type="button" class="secondary" data-payload="&lt;img src=x onerror=&quot;alert('XSS!')&quot;&gt;">img onerror</button>
+       <button type="button" class="secondary" data-payload="&lt;a href=&quot;javascript:alert(1)&quot;&gt;クリックしてみて&lt;/a&gt;">javascript: リンク</button>
+       <button type="button" class="secondary" data-payload="&lt;iframe srcdoc=&quot;&lt;script&gt;parent.alert(1)&lt;/script&gt;&quot;&gt;&lt;/iframe&gt;">iframe srcdoc</button>
+       <button type="button" class="secondary" data-payload="&lt;b&gt;太字&lt;/b&gt;と&lt;i&gt;斜体&lt;/i&gt;">ただの HTML</button></p>
+    <p><small>👉 HTML としては挿入される (太字は効く) が、<strong>スクリプトは実行されない</strong>ことを確認してください。</small></p>
+  </div>
+
+  <div class="panel">
+    <h3>CSP 違反ログ (securitypolicyviolation イベント)</h3>
+    <pre id="violations">(まだ違反はありません)</pre>
+    <p><small>ブラウザの DevTools コンソールにも「Refused to execute inline event handler…」と表示されます。
+       本番では <code>report-to</code> ディレクティブでサーバーに収集できます。</small></p>
+  </div>
+
+  <div class="panel">
+    <h3>注意点</h3>
+    <ul>
+      <li>CSP は<strong>緩和策</strong>。HTML の注入自体は防げないので、偽ログインフォームの表示などは可能。根本対策 (エスケープ) と併用する。</li>
+      <li>このページではインラインの <code>&lt;script&gt;</code> を書けないので、JS はすべて <code>csp.js</code> に分けています。</li>
+      <li>Live Server が自動挿入するリロード用スクリプトもブロックされるため、このページでは自動リロードが効きません (コンソールにエラーが 1 件出ます)。</li>
+    </ul>
+  </div>
+</main>
+<script src="common.js"></script>
+<script src="csp.js"></script>
+</body>
+</html>

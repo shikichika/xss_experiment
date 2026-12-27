@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attribute Injection</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header></header>
+<main>
+  <h1>4. 属性 / URL インジェクション</h1>
+  <p class="mode"></p>
+
+  <div class="panel">
+    <h3>4-a. プロフィールのリンク (href)</h3>
+    <p>ユーザーが登録した「Web サイト URL」をリンクにします。<code>&lt;</code> や <code>&gt;</code> を使わなくても攻撃できます。</p>
+    <input type="text" id="url" placeholder="https://example.com">
+    <button id="setUrl">設定</button>
+    <div class="output" id="urlOut"></div>
+    <pre>javascript:alert('リンクを踏んだら実行')
+JaVaScRiPt:alert(document.cookie)</pre>
+  </div>
+
+  <div class="panel">
+    <h3>4-b. 属性値からの脱出</h3>
+    <p>入力が <code>&lt;input value="ここ"&gt;</code> の中に埋め込まれます。<code>"</code> で属性を閉じて新しい属性を足すと…？</p>
+    <input type="text" id="attr" placeholder="何か入力">
+    <button id="setAttr">反映</button>
+    <div class="output" id="attrOut"></div>
+    <pre>" autofocus onfocus="alert('属性から脱出')
+"&gt;&lt;img src=x onerror=alert(1)&gt;</pre>
+    <p><small>生成された HTML: <code id="attrHtml"></code></small></p>
+  </div>
+
+  <details class="panel">
+    <summary>脆弱なコード / 安全なコード</summary>
+<pre>// 4-a 脆弱: スキームを確認していない
+a.href = url;
+// 4-a 安全: http/https のみ許可
+const u = new URL(url, location.href);
+if (u.protocol === "http:" || u.protocol === "https:") a.href = u.href;
+
+// 4-b 脆弱: 文字列連結で属性を組み立て
+out.innerHTML = '&lt;input value="' + v + '"&gt;';
+// 4-b 安全: DOM API で属性をセット (自動的に値として扱われる)
+const input = document.createElement("input");
+input.value = v;</pre>
+  </details>
+</main>
+<script src="common.js"></script>
+<script>
+  // 4-a
+  document.getElementById("setUrl").onclick = () => {
+    const url = document.getElementById("url").value;
+    const out = document.getElementById("urlOut");
+    out.innerHTML = "";
+    const a = document.createElement("a");
+    a.textContent = "私のWebサイト";
+    if (SAFE) {
+      try {
+        const u = new URL(url, location.href);
+        if (u.protocol === "http:" || u.protocol === "https:") a.href = u.href;
+        else { out.textContent = "⛔ 許可されていないスキーム: " + u.protocol; return; }
+      } catch { out.textContent = "⛔ 不正な URL"; return; }
+    } else {
+      a.href = url; // ❌ 脆弱: javascript: も通る
+    }
+    out.appendChild(a);
+    out.append("  ← クリックしてみて");
+  };
+
+  // 4-b
+  document.getElementById("setAttr").onclick = () => {
+    const v = document.getElementById("attr").value;
+    const out = document.getElementById("attrOut");
+    if (SAFE) {
+      out.innerHTML = "";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.value = v;
+      out.appendChild(input);
+    } else {
+      // ❌ 脆弱: 文字列連結で HTML を組み立て
+      out.innerHTML = '<input type="text" value="' + v + '">';
+    }
+    document.getElementById("attrHtml").textContent = out.innerHTML;
+  };
+</script>
+</body>
+</html>
